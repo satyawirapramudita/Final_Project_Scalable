@@ -169,5 +169,5 @@ dipakai tercetak di `info`.
 ±10 menit: semua container sehat, uji ujung ke ujung 9/9 lulus lewat CloudFront dan app-2, pencarian
 tetap sampai ke layanan saat gateway-a dimatikan, dan KBBI ringkas (71.737 entri) selesai diimpor.
 Seed 1000 puisi lewat jalur submit asli
-dikirim dan dianalisis dalam 33 detik, tanpa pesan di DLQ. Jalur **CloudShell** pada panduan cepat belum dicoba. Stress test `loadtest/kelas.sh` dijalankan 28 Nov
+dikirim dan dianalisis dalam 33 detik, tanpa pesan di DLQ. Jalur **CloudShell** pada panduan cepat belum dicoba. Stress test `loadtest/kelas.sh` terakhir dijalankan 30 Nov
 (angkanya di `docs/Demo-Kelas-AWS.md`).

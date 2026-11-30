@@ -229,7 +229,7 @@ RabbitMQ ke nlp-worker, wordcloud, kbbi-linker, dan search).
 - Bila CPU **kedua** server (app-1 dan data) rendah tetapi throughput mentok, yang mentok laptop atau
   jaringannya.
 - **Lambat di 160 VU ke atas itu wajar** (sudah melewati titik jenuh). Pada gladi, daftar dan submit
-  puisi yang paling lambat (poem), sedangkan search tetap cepat (p95 ±0,7 detik). Jawaban singkat bila
+  puisi yang paling lambat (poem), sedangkan search tetap cepat (p95 ±0,6 detik). Jawaban singkat bila
   ditanya: "Layanan poem jenuh lebih dulu, jadi request mengantre: melambat, bukan gagal, dan pulih
   saat beban turun."
 
@@ -240,19 +240,19 @@ RabbitMQ ke nlp-worker, wordcloud, kbbi-linker, dan search).
 
 ---
 
-## 3. Angka gladi (28 Nov 2026, deploy baru)
+## 3. Angka gladi (30 Nov 2026, deploy baru)
 
 | | Hasil |
 |---|---|
 | Masih sehat | 80 VU |
 | Mulai kewalahan | 160 VU |
-| Throughput tertinggi | 217 req/s |
+| Throughput tertinggi | 181 req/s |
 | Pulih dari spike | ±10 s |
 | Request gagal | 0 |
 | Data tertinggal | tidak ada |
 | Total waktu skrip | ±8 menit |
 
-Bottleneck pertama: layanan poem; batas di belakangnya CPU server data. Rincian: [`Laporan-Stress-Test-Sandbox.md`](Laporan-Stress-Test-Sandbox.md).
+Bottleneck pertama: layanan poem; saat ramp, CPU app-1 dan server data sama-sama mendekati penuh. Rincian: [`Laporan-Stress-Test-Sandbox.md`](Laporan-Stress-Test-Sandbox.md).
 Satu kali uji; harapkan angka yang sedikit berbeda.
 
 ---
