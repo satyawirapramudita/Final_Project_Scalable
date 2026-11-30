@@ -74,7 +74,6 @@ Kredensial itu memberi akses ke akun lab-mu: jangan dikirim di chat dan jangan d
 ```bash
 cd ~/Final_Project_Scalable
 git pull
-rm -rf ~/.poetify-sandbox     # HANYA bila sesi lab ini baru (server sesi lama sudah terhapus)
 ```
 
 ### B3. Deploy (±11 menit)

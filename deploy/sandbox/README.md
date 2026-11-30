@@ -39,7 +39,7 @@ apa pun, dan tidak perlu kredensial orang lain. Siapkan ±30 menit sebelum dipak
 2. Buka **CloudShell** (ikon `>_` di bilah atas console).
 3. Tempel perintah ini:
    ```bash
-   rm -rf ~/.poetify-sandbox Final_Project_Scalable   # sisa sesi lama (hanya di awal sesi baru)
+   rm -rf Final_Project_Scalable   # clone sisa sesi lama (hanya di awal sesi baru)
    git clone https://github.com/satyawirapramudita/Final_Project_Scalable
    cd Final_Project_Scalable
    bash deploy/sandbox/deploy.sh buat
@@ -163,7 +163,7 @@ dipakai tercetak di `info`.
 | app-1/app-2 tidak sehat | `jalankan app-1 'cd /opt/poetify && docker compose ps && docker compose logs --tail 30 poem'` |
 | Layanan tidak terhubung ke data | port 3306/5672–5674/6379 di data: `jalankan data 'docker ps'`; Security Group mengizinkan antaranggota grup |
 | CloudFront 502/504 | `curl http://<IP app-1>/health`; origin memakai DNS publik server (berubah bila server di-Stop lalu Start) |
-| Sesi habis di tengah jalan | semua terhapus; mulai lagi dari langkah 1 (`~/.poetify-sandbox` di CloudShell boleh dihapus) |
+| Sesi habis di tengah jalan | semua terhapus; mulai lagi dari langkah 1 (sisa `~/.poetify-sandbox` dibersihkan sendiri oleh `buat`) |
 
 **Status:** deploy penuh dijalankan di sandbox pada 27 Nov 2026 **dari laptop (Git Bash)**, selesai
 ±10 menit: semua container sehat, uji ujung ke ujung 9/9 lulus lewat CloudFront dan app-2, pencarian

@@ -64,6 +64,23 @@ langkah() { printf '\n==== %s ====\n' "$*"; }
 simpan() { echo "$2" > "$STATE/$1"; }
 baca() { cat "$STATE/$1" 2>/dev/null || true; }
 
+# Dipanggil sebelum membuat server. Bila AWS tidak punya server kita, isi $STATE adalah sisa sesi
+# lama dan dibuang; bila masih ada, berhenti agar tidak tercipta server dobel. Bila AWS tidak bisa
+# ditanya (kredensial kedaluwarsa), berhenti tanpa menghapus apa pun.
+sesi_baru() {
+  local ids
+  ids="$(aws_ ec2 describe-instances --filters "Name=tag:Project,Values=$TAG"     Name=instance-state-name,Values=pending,running,stopping,stopped     --query 'Reservations[].Instances[].InstanceId' --output text)" || {
+    echo "Tidak bisa menanyakan AWS. Periksa kredensial di ~/.aws/credentials (sesi lab aktif?)."; return 1; }
+  if [[ -n "${ids//[[:space:]]/}" ]]; then
+    echo "Server Poetify sudah ada: $ids"
+    echo "Untuk mulai dari nol: bash $0 hapus, lalu buat lagi."
+    echo "Untuk melanjutkan deploy yang terputus: lihat \"Bila terputus\" di deploy/sandbox/README.md."
+    return 1
+  fi
+  rm -rf "$STATE"
+  mkdir -p "$STATE"
+}
+
 # ── Rahasia: dibuat sekali per sesi, sama untuk ketiga server ──
 rahasia() {
   [[ -f "$STATE/secrets.env" ]] && return
@@ -415,8 +432,8 @@ hapus() {
 }
 
 case "${1:-}" in
-  buat)     server; tunggu; kbbi; cdn; seed; uji; info ;;
-  server)   server ;;
+  buat)     sesi_baru; server; tunggu; kbbi; cdn; seed; uji; info ;;
+  server)   sesi_baru; server ;;
   tunggu)   tunggu ;;
   kbbi)     kbbi ;;
   kbbi-status) kbbi_status ;;
