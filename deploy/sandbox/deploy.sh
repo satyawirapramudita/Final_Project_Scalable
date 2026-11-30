@@ -218,6 +218,16 @@ tunggu() {
 cdn() {
   local acct bucket web app1 app2 out
   acct="$(aws_ sts get-caller-identity --query Account --output text)"
+  # Sesi lab yang berakhir tanpa `hapus` meninggalkan nama bucket/CloudFront lama di $STATE,
+  # padahal resource-nya sudah dihapus AWS. Lupakan yang sudah tidak ada, lalu buat baru.
+  if [[ -n "$(baca bucket)" ]] && ! aws_ s3api head-bucket --bucket "$(baca bucket)" >/dev/null 2>&1; then
+    echo "Bucket $(baca bucket) dari sesi lama sudah tidak ada; membuat yang baru."
+    rm -f "$STATE/bucket"
+  fi
+  if [[ -n "$(baca cf_id)" ]] && ! aws cloudfront get-distribution --id "$(baca cf_id)" >/dev/null 2>&1; then
+    echo "CloudFront $(baca cf_id) dari sesi lama sudah tidak ada; membuat yang baru."
+    rm -f "$STATE/cf_id" "$STATE/cf_dns" "$STATE/cf_mode"
+  fi
   bucket="$(baca bucket)"
   if [[ -z "$bucket" ]]; then
     bucket="poetify-frontend-$acct-$(date +%s)"
