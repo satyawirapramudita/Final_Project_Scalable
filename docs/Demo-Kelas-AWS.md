@@ -168,7 +168,11 @@ terkuras, mencetak ringkasan, lalu mengembalikan rate limit.
 
 Hasil tersimpan di `loadtest/results/kelas-<waktu>/` (`ringkasan.txt` untuk ditunjukkan).
 
-**Opsi: beban dari dalam AWS** (disarankan bila internet laptop tidak stabil, misalnya hotspot):
+**Versi singkat (slot demo ±5 menit):** `SCALE=0.5 bash loadtest/kelas.sh`. Fase dan campuran sama,
+setiap fase setengah lebih pendek (beban ±3 menit, total ±5 menit). Laporan tetap memakai versi penuh.
+
+**Cadangan: beban dari dalam AWS** (hanya bila internet laptop tidak stabil saat uji coba sebelum maju;
+cara bawaan tetap dari laptop):
 
 ```bash
 bash deploy/sandbox/deploy.sh k6      # sekali per deploy, ±5 menit; lakukan SEBELUM maju

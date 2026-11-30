@@ -121,9 +121,11 @@ dan pemecahan masalah: [`docs/Demo-Kelas-AWS.md`](../../docs/Demo-Kelas-AWS.md) 
 ## Uji beban dan demo failover
 
 **Stress test kelas** (satu perintah, `bash loadtest/kelas.sh`, dengan langkah lengkap tanpa AI):
-[`docs/Demo-Kelas-AWS.md`](../../docs/Demo-Kelas-AWS.md). Agar hasil tidak bergantung pada internet laptop,
-jalankan k6 dari server ke-4 di AWS: `bash deploy/sandbox/deploy.sh k6`, lalu `bash loadtest/kelas.sh --aws`
-(lihat bagian B6 dokumen itu). Di bawah ini cara manual terpisah.
+[`docs/Demo-Kelas-AWS.md`](../../docs/Demo-Kelas-AWS.md). **Bawaannya k6 berjalan di laptop** (cara yang dipakai
+laporan dan demo). Versi singkat untuk slot ±5 menit: `SCALE=0.5 bash loadtest/kelas.sh`.
+Cadangan bila internet laptop tidak stabil: k6 di server ke-4 dalam AWS (`bash deploy/sandbox/deploy.sh k6`,
+lalu `bash loadtest/kelas.sh --aws`; angkanya tidak sebanding dengan run laptop, lihat bagian B6 dokumen itu).
+Di bawah ini cara manual terpisah.
 
 - **Target:** alamat CloudFront (perilaku nyata pengguna) atau langsung `http://<IP publik app-1>`
   (tanpa CloudFront). Rate limit gateway sudah dinaikkan (`API_RATE_LIMIT=500r/s`) karena CloudFront
