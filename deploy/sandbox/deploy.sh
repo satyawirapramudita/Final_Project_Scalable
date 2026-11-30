@@ -57,6 +57,8 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 command -v cygpath >/dev/null && ROOT="$(cygpath -m "$ROOT")"
 mkdir -p "$STATE"
 
+# AWS CLI v2 menampilkan output panjang lewat pager (`-- More --`) dan skrip berhenti menunggu tombol.
+export AWS_PAGER=""
 aws_() { aws --region "$REGION" "$@"; }
 langkah() { printf '\n==== %s ====\n' "$*"; }
 simpan() { echo "$2" > "$STATE/$1"; }
