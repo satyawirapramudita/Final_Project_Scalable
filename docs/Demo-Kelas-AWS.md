@@ -99,17 +99,58 @@ Buka alamat CloudFront: daftar akun, kirim satu puisi, cari "senja", klik satu h
 
 ### B5. (Opsional) Grafana di layar
 
-Unduh `labsuser.pem` dari **AWS Details**, lalu di jendela Git Bash **kedua**:
+Grafana berjalan di app-1 dan hanya mendengarkan di dalam server, jadi dibuka lewat **tunnel SSH**
+dari laptop yang sama dengan yang menjalankan `deploy.sh buat` (password-nya hanya ada di laptop itu).
+Siapkan **sebelum** B6, karena selama uji jendela pertama dipakai k6.
 
-```bash
-cd ~/Final_Project_Scalable
-bash deploy/sandbox/deploy.sh info                 # lihat IP publik app-1
-ssh -i ~/Downloads/labsuser.pem -L 3000:localhost:3000 ec2-user@<IP publik app-1>
-grep GRAFANA ~/.poetify-sandbox/secrets.env        # password (jalankan di jendela lain)
-```
+1. **Unduh kunci SSH.** Halaman lab → **AWS Details** → di baris **SSH key** klik **Download PEM**.
+   Pindahkan ke folder `~/.aws`, di samping file `credentials`, agar semua kunci lab ada di satu tempat
+   (bila browser menamainya `labsuser (1).pem`, ganti nama sumbernya):
+   ```bash
+   mkdir -p ~/.aws && mv ~/Downloads/labsuser.pem ~/.aws/labsuser.pem && chmod 400 ~/.aws/labsuser.pem
+   ```
+   Kunci ini berlaku untuk akun lab-mu; cukup sekali per akun.
+2. **Lihat IP publik app-1** (baris `app-1 ... publik <IP>`):
+   ```bash
+   bash deploy/sandbox/deploy.sh info
+   ```
+3. **Buka tunnel** di jendela Git Bash **kedua**:
+   ```bash
+   ls ~/.aws/labsuser.pem                             # pastikan file kuncinya ada
+   ssh -i ~/.aws/labsuser.pem -L 3000:localhost:3000 ec2-user@<IP publik app-1>
+   ```
+   - Pertama kali muncul `Are you sure you want to continue connecting`: ketik `yes`.
+   - Peringatan `post-quantum key exchange`: abaikan.
+   - Berhasil bila muncul prompt `[ec2-user@ip-... ~]$`. **Biarkan jendela ini terbuka**; menutupnya
+     memutus Grafana.
+4. **Ambil password** di jendela pertama:
+   ```bash
+   grep GRAFANA ~/.poetify-sandbox/secrets.env
+   ```
+5. **Login.** Buka http://localhost:3000 di browser, user `admin`, password dari langkah 4.
+   Menu **Dashboards** → **Puisi: ringkasan sistem**. Kanan atas: rentang **Last 15 minutes**,
+   refresh **5s**.
 
-Buka http://localhost:3000, login `admin`. Lewati saja bila tidak lancar; uji tidak membutuhkannya.
-(Grafana di sandbox belum pernah dicoba saat gladi.)
+Panel yang enak ditunjukkan saat B6 berjalan:
+
+| Panel | Yang terlihat |
+|---|---|
+| Request/detik per layanan | Naik tiap langkah ramp, melonjak saat spike |
+| SLO latensi (p95, p99) | Poem naik setelah ±160 VU, search tetap rendah (bottleneck) |
+| Error 5xx | Tetap 0 |
+| Kedalaman queue | Terisi oleh submit, terkuras di akhir |
+
+Metrik diambil dari app-1 dan app-2. Ambil screenshot **sebelum** sesi lab habis; datanya ikut terhapus.
+
+| Masalah | Penyebab dan solusi |
+|---|---|
+| `Identity file ... not accessible` lalu `Permission denied (publickey...)` | File kunci tidak ada di path itu. Ulangi langkah 1; cek dengan `ls ~/.aws/labsuser.pem` |
+| `UNPROTECTED PRIVATE KEY FILE` / `bad permissions` | Jalankan `chmod 400` pada file kunci |
+| `Connection timed out` | IP salah atau server sudah dihapus; cek lagi dengan `deploy.sh info` |
+| localhost:3000 tidak terbuka | Jendela tunnel tertutup; ulangi langkah 3 |
+| Password salah | Password dibuat per deploy; ambil dari laptop yang menjalankan `buat` |
+
+Lewati saja bila tidak lancar; stress test tidak membutuhkan Grafana.
 
 ### B6. Jalankan stress test (giliranmu, ±8 menit)
 
