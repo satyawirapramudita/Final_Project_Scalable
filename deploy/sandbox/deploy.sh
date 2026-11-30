@@ -26,6 +26,7 @@
 #   seed-palsu     cadangan: hanya mengisi indeks search, hasilnya tidak bisa dibuka
 #   uji            smoke test lewat CloudFront dan langsung ke app-1/app-2
 #   info           alamat dan IP
+#   k6             server ke-4 (t3.small) untuk menjalankan k6 dari dalam AWS: bash loadtest/kelas.sh --aws
 #   jalankan <data|app-1|app-2> '<perintah>'   perintah di server lewat SSM
 #   hapus          hapus semua yang dibuat skrip ini
 set -euo pipefail
@@ -59,6 +60,7 @@ mkdir -p "$STATE"
 
 # AWS CLI v2 menampilkan output panjang lewat pager (`-- More --`) dan skrip berhenti menunggu tombol.
 export AWS_PAGER=""
+export PYTHONUTF8=1   # AWS CLI Windows: cetak keluaran server ber-Unicode tanpa galat charmap
 aws_() { aws --region "$REGION" "$@"; }
 langkah() { printf '\n==== %s ====\n' "$*"; }
 simpan() { echo "$2" > "$STATE/$1"; }
@@ -126,7 +128,8 @@ user_data() {  # user_data <role> <data_ip> [app2_ip]
 #!/bin/bash
 set -euxo pipefail
 exec > >(tee -a /var/log/poetify-bootstrap.log) 2>&1
-dnf install -y git
+# Saat boot pertama DNS kadang belum siap ("Unable to find a match: git"); ulangi.
+for i in \$(seq 10); do dnf install -y git && break; sleep 15; done
 git clone --depth 1 -b "$BRANCH" "$REPO" /opt/poetify
 echo "$envb64" | base64 -d > /opt/poetify/.env
 chmod 600 /opt/poetify/.env
@@ -205,7 +208,7 @@ ssm() {  # ssm <instance-id> <perintah>  -> cetak keluaran
   [[ "$st" == "Success" ]]
 }
 
-id_peran() { case "$1" in data) baca data ;; app-1|app1) baca app1 ;; app-2|app2) baca app2 ;; *) echo "$1" ;; esac; }
+id_peran() { case "$1" in data) baca data ;; app-1|app1) baca app1 ;; app-2|app2) baca app2 ;; k6) baca k6 ;; *) echo "$1" ;; esac; }
 
 tunggu() {
   langkah "Menunggu bootstrap (data ±5 menit, aplikasi ±15-25 menit: build image di 2 vCPU)"
@@ -376,6 +379,51 @@ seed_palsu() {
   ssm "$(baca app1)" 'cd /opt/poetify && docker compose exec -T search python - --count 1000 --user 99 < scripts/publish_fake_events.py | tail -3'
 }
 
+# ── Server k6: penembak beban di region yang sama ──
+# Uji dari laptop ikut mengukur internet laptop (Wi-Fi/hotspot yang tersendat membuat fase
+# tampak kewalahan padahal server santai). Server ini mengirim beban lewat jaringan internal AWS.
+# Ikut terhapus oleh `hapus` (tag Project sama).
+K6_VERSION="${K6_VERSION:-v2.4.0}"
+k6_user_data() {
+  cat <<EOF
+#!/bin/bash
+exec > >(tee -a /var/log/poetify-bootstrap.log) 2>&1
+set -x
+for i in \$(seq 20); do curl -fsSL "https://github.com/grafana/k6/releases/download/$K6_VERSION/k6-$K6_VERSION-linux-amd64.tar.gz" -o /tmp/k6.tgz && break; sleep 15; done
+tar -xzf /tmp/k6.tgz -C /tmp
+install -m 755 /tmp/k6-*/k6 /usr/local/bin/k6
+mkdir -p /opt/k6
+/usr/local/bin/k6 version && touch /opt/k6/.siap
+EOF
+}
+
+k6_server() {
+  langkah "Server k6 (penembak beban di AWS)"
+  local id st app1 subnet t0=$SECONDS
+  id="$(baca k6)"
+  if [[ -n "$id" ]]; then
+    st="$(aws_ ec2 describe-instances --instance-ids "$id" --query 'Reservations[0].Instances[0].State.Name' --output text 2>/dev/null || echo hilang)"
+    [[ "$st" == running ]] || { echo "server k6 lama berstatus $st; dibuat baru"; id=""; }
+  fi
+  if [[ -z "$id" ]]; then
+    app1="$(baca app1)"
+    [[ -n "$app1" && -n "$(baca sg)" ]] || { echo "Server Poetify belum ada; jalankan dulu: bash $0 buat"; return 1; }
+    subnet="$(aws_ ec2 describe-instances --instance-ids "$app1" --query 'Reservations[0].Instances[0].SubnetId' --output text)"
+    id="$(luncurkan k6 "$subnet" "$(k6_user_data)")"; simpan k6 "$id"
+    aws_ ec2 wait instance-running --instance-ids "$id"
+    echo "k6 $id dibuat; menunggu k6 terpasang (±3-5 menit)"
+  fi
+  until aws_ ssm describe-instance-information --filters "Key=InstanceIds,Values=$id"       --query 'InstanceInformationList[0].PingStatus' --output text 2>/dev/null | grep -q Online; do
+    (( SECONDS - t0 > 900 )) && { echo "SSM server k6 tidak muncul"; return 1; }
+    sleep 10
+  done
+  until ssm "$id" 'test -f /opt/k6/.siap && echo SIAP' 2>/dev/null | grep -q SIAP; do
+    (( SECONDS - t0 > 900 )) && { echo "k6 belum terpasang; lihat: bash $0 jalankan k6 'tail -20 /var/log/poetify-bootstrap.log'"; return 1; }
+    sleep 15
+  done
+  ssm "$id" 'echo "k6 siap: $(/usr/local/bin/k6 version | head -1), $(nproc) vCPU"' | head -1
+}
+
 uji() {
   local cf a1 a2
   cf="$(baca cf_dns)"; a1="$(ip_publik "$(baca app1)")"; a2="$(ip_publik "$(baca app2)")"
@@ -392,7 +440,7 @@ uji() {
 
 info() {
   echo "CloudFront : https://$(baca cf_dns)/  (mode $(baca cf_mode))"
-  for p in app-1 app-2 data; do
+  for p in app-1 app-2 data k6; do
     local id; id="$(id_peran "$p")"
     [[ -n "$id" ]] && printf '%-6s %s  publik %s  privat %s\n' "$p" "$id" "$(ip_publik "$id")" "$(ip_privat "$id")"
   done
@@ -442,6 +490,7 @@ case "${1:-}" in
   seed-palsu) seed_palsu ;;
   uji)      uji ;;
   info)     info ;;
+  k6)       k6_server ;;
   jalankan) shift; ssm "$(id_peran "$1")" "$2" ;;
   hapus)    hapus ;;
   *)        sed -n '2,31p' "$0"; exit 1 ;;

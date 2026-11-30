@@ -168,6 +168,20 @@ terkuras, mencetak ringkasan, lalu mengembalikan rate limit.
 
 Hasil tersimpan di `loadtest/results/kelas-<waktu>/` (`ringkasan.txt` untuk ditunjukkan).
 
+**Opsi: beban dari dalam AWS** (disarankan bila internet laptop tidak stabil, misalnya hotspot):
+
+```bash
+bash deploy/sandbox/deploy.sh k6      # sekali per deploy, ±5 menit; lakukan SEBELUM maju
+bash loadtest/kelas.sh --aws
+```
+
+k6 berjalan di server ke-4 (`t3.small`) di region yang sama dan menembak IP privat app-1, jadi Wi-Fi
+yang tersendat tidak lagi membuat fase tampak kewalahan. Laptop hanya memulai uji dan mencetak progres
+tiap ±20 detik; Grafana tetap bisa dibuka seperti biasa. Angkanya **tidak sebanding** dengan run dari
+laptop (tanpa perjalanan Indonesia-AS), jadi sebutkan sumbernya saat presentasi. `hapus` dan End Lab
+ikut menghapus server ke-4. CPU penembak tercatat di `cpu-saat-ramp.txt`: di atas ±70% berarti alat
+beban yang menjadi batas.
+
 ### B7. Setelah demo
 
 1. Salin folder `loadtest/results/kelas-<waktu>/` dan screenshot Grafana **sebelum** sesi habis.
