@@ -283,7 +283,10 @@ async def count_requests(request: Request, call_next):
 
 
 @app.get("/health")
-def health() -> dict:
+async def health() -> dict:
+    # async: dijawab di event loop, tidak ikut antre di threadpool bersama endpoint sync.
+    # Saat beban tinggi (uji --aws 30 Nov) health sync timeout 3 detik dan autoheal
+    # merestart poem yang sebenarnya hanya sibuk.
     return {"status": "ok", "service": config.SERVICE_NAME}
 
 
