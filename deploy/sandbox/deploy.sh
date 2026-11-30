@@ -380,7 +380,7 @@ info() {
     [[ -n "$id" ]] && printf '%-6s %s  publik %s  privat %s\n' "$p" "$id" "$(ip_publik "$id")" "$(ip_privat "$id")"
   done
   local a1; a1="$(id_peran app-1)"; [[ -n "$a1" ]] && a1="$(ip_publik "$a1")"
-  echo "Grafana    : ssh -i ~/.aws/labsuser.pem -L 3000:localhost:3000 -L 9090:localhost:9090 ec2-user@${a1:-<IP publik app-1>}"
+  echo "Grafana    : ssh -i ~/.aws/labsuser.pem -L 3000:127.0.0.1:3000 -L 9090:127.0.0.1:9090 ec2-user@${a1:-<IP publik app-1>}"
   echo "             lalu http://localhost:3000 (admin / GRAFANA_ADMIN_PASSWORD di $STATE/secrets.env)"
 }
 

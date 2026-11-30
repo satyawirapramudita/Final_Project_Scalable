@@ -117,7 +117,7 @@ Siapkan **sebelum** B6, karena selama uji jendela pertama dipakai k6.
 3. **Buka tunnel** di jendela Git Bash **kedua**:
    ```bash
    ls ~/.aws/labsuser.pem                             # pastikan file kuncinya ada
-   ssh -i ~/.aws/labsuser.pem -L 3000:localhost:3000 ec2-user@<IP publik app-1>
+   ssh -i ~/.aws/labsuser.pem -L 3000:127.0.0.1:3000 ec2-user@<IP publik app-1>
    ```
    - Pertama kali muncul `Are you sure you want to continue connecting`: ketik `yes`.
    - Peringatan `post-quantum key exchange`: abaikan.

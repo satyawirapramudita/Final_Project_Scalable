@@ -114,7 +114,7 @@ bash deploy/sandbox/deploy.sh hapus                        # hapus CloudFront, s
 
 Grafana/Prometheus (di app-1, port hanya `127.0.0.1`): unduh `labsuser.pem` dari **AWS Details** →
 **SSH key** → **Download PEM**, pindahkan ke `~/.aws/labsuser.pem` (di samping `credentials`) dan
-`chmod 400`, lalu `ssh -i ~/.aws/labsuser.pem -L 3000:localhost:3000 -L 9090:localhost:9090 ec2-user@<IP publik app-1>` dan buka
+`chmod 400`, lalu `ssh -i ~/.aws/labsuser.pem -L 3000:127.0.0.1:3000 -L 9090:127.0.0.1:9090 ec2-user@<IP publik app-1>` dan buka
 http://localhost:3000 (`admin`, password: `grep GRAFANA ~/.poetify-sandbox/secrets.env`). Langkah lengkap
 dan pemecahan masalah: [`docs/Demo-Kelas-AWS.md`](../../docs/Demo-Kelas-AWS.md) bagian B5.
 
