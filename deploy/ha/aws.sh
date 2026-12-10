@@ -187,7 +187,7 @@ info() {
   local p id
   for p in app-1 app-2 data-1 data-2 data-3 k6; do
     id="$(id_peran "$p")"
-    [[ -n "$id" ]] && printf '%-6s %s  publik %s  privat %s\n' "$p" "$id" "$(ip_publik "$id")" "$(ip_privat "$id")"
+    if [[ -n "$id" ]]; then printf '%-6s %s  publik %s  privat %s\n' "$p" "$id" "$(ip_publik "$id")" "$(ip_privat "$id")"; fi
   done
 }
 
