@@ -55,7 +55,7 @@ services:
     hostname: mysql-1
     container_name: puisi-mysql-1
     environment: *mysql-env
-    command: ["mysqld", "--server-id=1", "--report-host=mysql-1", "--gtid-mode=ON", "--enforce-gtid-consistency=ON", "--innodb-buffer-pool-size=128M", "--max-connections=300"]
+    command: ["mysqld", "--server-id=1", "--report-host=mysql-1", "--gtid-mode=ON", "--enforce-gtid-consistency=ON", "--innodb-buffer-pool-size=128M", "--max-connections=300", "--loose-group-replication-message-cache-size=128M"]
     volumes: ["mysql1_data:/var/lib/mysql"]
 
   mysql-2:
@@ -63,7 +63,7 @@ services:
     hostname: mysql-2
     container_name: puisi-mysql-2
     environment: *mysql-env
-    command: ["mysqld", "--server-id=2", "--report-host=mysql-2", "--gtid-mode=ON", "--enforce-gtid-consistency=ON", "--innodb-buffer-pool-size=128M", "--max-connections=300"]
+    command: ["mysqld", "--server-id=2", "--report-host=mysql-2", "--gtid-mode=ON", "--enforce-gtid-consistency=ON", "--innodb-buffer-pool-size=128M", "--max-connections=300", "--loose-group-replication-message-cache-size=128M"]
     volumes: ["mysql2_data:/var/lib/mysql"]
 
   mysql-3:
@@ -71,7 +71,7 @@ services:
     hostname: mysql-3
     container_name: puisi-mysql-3
     environment: *mysql-env
-    command: ["mysqld", "--server-id=3", "--report-host=mysql-3", "--gtid-mode=ON", "--enforce-gtid-consistency=ON", "--innodb-buffer-pool-size=128M", "--max-connections=300"]
+    command: ["mysqld", "--server-id=3", "--report-host=mysql-3", "--gtid-mode=ON", "--enforce-gtid-consistency=ON", "--innodb-buffer-pool-size=128M", "--max-connections=300", "--loose-group-replication-message-cache-size=128M"]
     volumes: ["mysql3_data:/var/lib/mysql"]
 
   # Satu router per server aplikasi, jadi router bukan titik kegagalan tunggal.

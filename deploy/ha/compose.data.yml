@@ -16,7 +16,9 @@ x-semua-data: &semua
 
 x-mysql-aws: &mysql
   extra_hosts: *semua
-  mem_limit: 900m
+  # Dulu 900m: mysqld dibunuh kernel (OOM) saat beban tulis. Buffer pesan Group Replication
+  # (bawaan 1 GB) juga dibatasi di compose.ha.yml.
+  mem_limit: 1300m
   ports: ["3306:3306"]
 
 x-redis-aws: &redis
