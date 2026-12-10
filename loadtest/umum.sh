@@ -84,14 +84,22 @@ sql() {
 
 # Mencetak "total belum_done outbox antrean dlq" untuk puisi buatan uji beban.
 # Di klaster dicoba ke node lain bila satu node sedang mati.
+# Klaster di AWS: antrean dibaca dari metrik (port 15692) ketiga node, karena rabbitmqctl
+# list_queues tidak bisa mengumpulkan antrean milik node di server lain (menggantung).
 hitung() {
-  local n hasil db antre nodes=1
+  local n db antre perintah hasil nodes=1
   if (( HA )); then nodes="1 2 3"; fi
   for n in $nodes; do
     db="$(sql "$n" "SELECT COUNT(*), COALESCE(SUM(status<>'done'),0), (SELECT COUNT(*) FROM poem_db.outbox WHERE published_at IS NULL) FROM poem_db.puisi WHERE judul LIKE 'Stress AWS %'" | grep -oE '[0-9]+' | tr '\n' ' ')" || continue
-    local rabbit=puisi-rabbit-1
-    if (( HA )); then rabbit="puisi-rabbit-$n"; fi
-    antre="$(di "$(server_data "$n")" "docker exec $rabbit rabbitmqctl -q list_queues name messages | awk '\$2 ~ /^[0-9]+\$/ { if (\$1 ~ /dlq\$/) d += \$2; else q += \$2 } END { print q+0, d+0 }'" | grep -oE '[0-9]+' | tr '\n' ' ')" || continue
+    if (( HA )) && [[ "$TUJUAN" == aws ]]; then
+      # Hanya sah bila kesepuluh antrean terlapor.
+      perintah=". <(grep -E '^HA_D[123]=' .env); for h in \$HA_D1 \$HA_D2 \$HA_D3; do curl -s -m 5 \"http://\$h:15692/metrics/detailed?family=queue_coarse_metrics\"; done | awk '/^rabbitmq_detailed_queue_messages[{]/ { n++; if (\$1 ~ /dlq/) d += \$2; else q += \$2 } END { if (n >= 10) print q+0, d+0 }'"
+    else
+      local rabbit=puisi-rabbit-1
+      if (( HA )); then rabbit="puisi-rabbit-$n"; fi
+      perintah="docker exec $rabbit rabbitmqctl -q list_queues name messages | awk '\$2 ~ /^[0-9]+\$/ { if (\$1 ~ /dlq\$/) d += \$2; else q += \$2 } END { print q+0, d+0 }'"
+    fi
+    antre="$(di "$(server_data "$n")" "$perintah" | grep -oE '[0-9]+' | tr '\n' ' ')" || continue
     hasil="$db$antre"
     if [[ $(wc -w <<< "$hasil") -eq 5 ]]; then echo "$hasil"; return 0; fi
   done

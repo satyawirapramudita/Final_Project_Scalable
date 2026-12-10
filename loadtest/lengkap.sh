@@ -51,12 +51,14 @@ gangguan() {
     ct=puisi-redis; node_redis=1
     if (( HA )); then node_redis="$(master_redis | tr -dc '123')"; ct="puisi-redis-$node_redis"; fi
     sleep 30; echo "$(date +%T) matikan rabbit-2"; di "$(server_data 2)" "docker stop puisi-rabbit-2" >/dev/null
-    sleep 30; echo "$(date +%T) bunuh satu replika poem"; di app-1 "docker kill \$($C ps -q poem | head -1)" >/dev/null
+    sleep 30; echo "$(date +%T) bunuh satu replika poem"; POEM="$(di app-1 "$C ps -q poem | head -1" | grep -oE '^[0-9a-f]{12,}' | head -1)"
+    di app-1 "docker kill $POEM" >/dev/null
     sleep 30; echo "$(date +%T) matikan redis ($ct)"; di "$(server_data $node_redis)" "docker stop $ct" >/dev/null
     sleep 30; echo "$(date +%T) pulihkan semua"
     di "$(server_data 2)" "docker start puisi-rabbit-2" >/dev/null
     di "$(server_data $node_redis)" "docker start $ct" >/dev/null
-    di app-1 "$C start poem" >/dev/null 2>&1
+    # docker start langsung: "compose start" gagal di server aplikasi (dependensi tidak ada di sana).
+    di app-1 "docker start $POEM" >/dev/null
   ) > "$OUT/gangguan-jadwal.txt" 2>&1 &
   local pengganggu=$!
   tampil gangguan loadtest/aws_stress.js -e PROFILE=gangguan -e VUS=40 -e DURATION=3m

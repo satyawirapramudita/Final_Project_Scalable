@@ -116,9 +116,12 @@ for s in $SKENARIO; do
   langkah "Skenario $s: $KORBAN"
   read -r SEBELUM _ <<< "$(hitung)"
   [[ -n "$SEBELUM" ]] || { echo "tidak bisa membaca database"; exit 1; }
-  k6run "$s" loadtest/failover.js -e DURATION=150s &
+  # Lewat AWS, k6 baru mulai ±30 detik sesudah dipanggil (dikirim dan dijalankan lewat SSM).
+  LAMA_BEBAN=150s; TUNDA=30
+  if (( K6_JAUH )); then LAMA_BEBAN=200s; TUNDA=55; fi
+  k6run "$s" loadtest/failover.js -e DURATION=$LAMA_BEBAN &
   BEBAN=$!
-  sleep 30
+  sleep $TUNDA
   echo "$(date +%T) matikan: $KORBAN"; AKTIF=1; matikan
   sleep 75
   echo "$(date +%T) nyalakan lagi"; pulihkan_korban; AKTIF=""
