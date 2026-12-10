@@ -1,7 +1,7 @@
 # Versi tanpa titik kegagalan tunggal untuk deploy sandbox: 5 server + ALB.
 # Tidak dijalankan sendiri; di-source oleh deploy/sandbox/deploy.sh bila HA=1:
 #
-#   HA=1 BRANCH=<cabang yang sudah di-push> bash deploy/sandbox/deploy.sh buat
+#   HA=1 bash deploy/sandbox/deploy.sh buat
 #
 #   Browser ─▶ CloudFront ─┬─ /*     ─▶ S3
 #                          └─ /api/* ─▶ ALB ─┬─▶ app-1 (zona a)

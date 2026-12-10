@@ -23,10 +23,10 @@ Data klaster memakai volume sendiri; data stack biasa tidak disentuh.
 
 ## AWS Sandbox
 
-Server meng-clone repo dari GitHub, jadi cabang yang dipakai harus sudah di-push.
+Server meng-clone cabang `main` dari GitHub (BRANCH=... untuk cabang lain yang sudah di-push).
 
 ```bash
-HA=1 BRANCH=feat/ha-cluster bash deploy/sandbox/deploy.sh buat
+HA=1 bash deploy/sandbox/deploy.sh buat
 bash deploy/sandbox/deploy.sh info
 bash deploy/sandbox/deploy.sh hapus
 ```
