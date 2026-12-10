@@ -1,0 +1,159 @@
+# Lapisan data tanpa titik kegagalan tunggal, dipakai BERSAMA docker-compose.yml:
+#
+#   MySQL     InnoDB Cluster 3 node (mysql-1..3); MySQL Router meneruskan ke primary
+#   Redis     3 node + 3 Sentinel; HAProxy (redis-proxy) meneruskan ke master
+#   RabbitMQ  klaster 3 node yang sudah ada (rabbit-1..3)
+#
+# Layanan aplikasi tidak berubah: cukup menunjuk ke router/proxy lewat environment
+# (MYSQL_HOST=mysql-router MYSQL_PORT=6446 REDIS_HOST=redis-proxy).
+# Lokal: bash deploy/ha/lokal.sh. AWS: ditambah compose.aws.yml (lihat berkas itu).
+
+x-mysql: &mysql
+  image: container-registry.oracle.com/mysql/community-server:8.4
+  restart: unless-stopped
+  env_file: .env
+  mem_limit: 1g
+  pids_limit: 1024
+  healthcheck:
+    test: ["CMD-SHELL", "mysqladmin ping -h localhost -uroot -p\"$$MYSQL_ROOT_PASSWORD\" 2>/dev/null"]
+    interval: 5s
+    timeout: 5s
+    retries: 40
+  networks: [data]
+
+x-mysql-env: &mysql-env
+  # mysqld keluar lalu dinyalakan lagi Docker saat InnoDB Cluster meminta RESTART.
+  MYSQLD_PARENT_PID: "1"
+  # .env berisi MYSQL_HOST untuk layanan lain; klien mysql di dalam container tidak boleh memakainya.
+  MYSQL_HOST: localhost
+
+# Sentinel harus selalu bisa me-resolve nama node, juga saat node itu mati (DNS Docker
+# menghapus nama container yang berhenti, dan Sentinel lalu macet tanpa failover).
+# Karena itu nama diisi tetap lewat extra_hosts: lokal memakai alamat di bawah,
+# AWS memakai IP privat server data.
+x-redis-hosts: &redis-hosts
+  - "redis-1:${HA_REDIS1_IP:-10.231.250.11}"
+  - "redis-2:${HA_REDIS2_IP:-10.231.250.12}"
+  - "redis-3:${HA_REDIS3_IP:-10.231.250.13}"
+  - "sentinel-1:${HA_SENTINEL1_IP:-10.231.250.21}"
+  - "sentinel-2:${HA_SENTINEL2_IP:-10.231.250.22}"
+  - "sentinel-3:${HA_SENTINEL3_IP:-10.231.250.23}"
+
+x-redis: &redis
+  image: redis:7-alpine
+  restart: unless-stopped
+  mem_limit: 192m
+  pids_limit: 64
+  entrypoint: ["sh", "/redis.sh"]
+  volumes:
+    - ./deploy/ha/redis.sh:/redis.sh:ro,z
+  extra_hosts: *redis-hosts
+
+services:
+  mysql-1:
+    <<: *mysql
+    hostname: mysql-1
+    container_name: puisi-mysql-1
+    environment: *mysql-env
+    command: ["mysqld", "--server-id=1", "--report-host=mysql-1", "--gtid-mode=ON", "--enforce-gtid-consistency=ON", "--innodb-buffer-pool-size=128M", "--max-connections=300"]
+    volumes: ["mysql1_data:/var/lib/mysql"]
+
+  mysql-2:
+    <<: *mysql
+    hostname: mysql-2
+    container_name: puisi-mysql-2
+    environment: *mysql-env
+    command: ["mysqld", "--server-id=2", "--report-host=mysql-2", "--gtid-mode=ON", "--enforce-gtid-consistency=ON", "--innodb-buffer-pool-size=128M", "--max-connections=300"]
+    volumes: ["mysql2_data:/var/lib/mysql"]
+
+  mysql-3:
+    <<: *mysql
+    hostname: mysql-3
+    container_name: puisi-mysql-3
+    environment: *mysql-env
+    command: ["mysqld", "--server-id=3", "--report-host=mysql-3", "--gtid-mode=ON", "--enforce-gtid-consistency=ON", "--innodb-buffer-pool-size=128M", "--max-connections=300"]
+    volumes: ["mysql3_data:/var/lib/mysql"]
+
+  # Satu router per server aplikasi, jadi router bukan titik kegagalan tunggal.
+  mysql-router:
+    image: container-registry.oracle.com/mysql/community-router:8.4
+    container_name: puisi-mysql-router
+    restart: unless-stopped
+    mem_limit: 192m
+    # /run.sh bawaan selalu bootstrap ulang lewat satu node tertentu. Setelah bootstrap
+    # pertama, konfigurasi tersimpan (memuat ketiga node) dipakai langsung, agar router
+    # tetap bisa dinyalakan saat node itu mati.
+    entrypoint: ["bash", "-c", "if [ -f /tmp/mysqlrouter/mysqlrouter.conf ]; then exec mysqlrouter --config /tmp/mysqlrouter/mysqlrouter.conf; else exec /run.sh mysqlrouter; fi"]
+    environment:
+      MYSQL_HOST: ${HA_ROUTER_SEED:-mysql-1}
+      MYSQL_PORT: "3306"
+      MYSQL_USER: klaster
+      MYSQL_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_INNODB_CLUSTER_MEMBERS: "3"
+    networks: [data]
+
+  redis-1:
+    <<: *redis
+    hostname: redis-1
+    container_name: puisi-redis-1
+    networks: {klaster: {ipv4_address: 10.231.250.11}}
+    command: ["node", "redis-1"]
+
+  redis-2:
+    <<: *redis
+    hostname: redis-2
+    container_name: puisi-redis-2
+    networks: {klaster: {ipv4_address: 10.231.250.12}}
+    command: ["node", "redis-2"]
+
+  redis-3:
+    <<: *redis
+    hostname: redis-3
+    container_name: puisi-redis-3
+    networks: {klaster: {ipv4_address: 10.231.250.13}}
+    command: ["node", "redis-3"]
+
+  sentinel-1:
+    <<: *redis
+    hostname: sentinel-1
+    container_name: puisi-sentinel-1
+    networks: {klaster: {ipv4_address: 10.231.250.21}}
+    mem_limit: 64m
+    command: ["sentinel", "sentinel-1"]
+
+  sentinel-2:
+    <<: *redis
+    hostname: sentinel-2
+    container_name: puisi-sentinel-2
+    networks: {klaster: {ipv4_address: 10.231.250.22}}
+    mem_limit: 64m
+    command: ["sentinel", "sentinel-2"]
+
+  sentinel-3:
+    <<: *redis
+    hostname: sentinel-3
+    container_name: puisi-sentinel-3
+    networks: {klaster: {ipv4_address: 10.231.250.23}}
+    mem_limit: 64m
+    command: ["sentinel", "sentinel-3"]
+
+  redis-proxy:
+    image: haproxy:3.0-alpine
+    container_name: puisi-redis-proxy
+    restart: unless-stopped
+    mem_limit: 96m
+    extra_hosts: *redis-hosts
+    volumes:
+      - ./deploy/ha/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro,z
+    networks: [data, klaster]
+
+networks:
+  klaster:
+    ipam:
+      config:
+        - subnet: 10.231.250.0/24
+
+volumes:
+  mysql1_data:
+  mysql2_data:
+  mysql3_data:

@@ -64,6 +64,35 @@ case "$ROLE" in
     # shellcheck disable=SC2086
     dc -f deploy/sandbox/app.yml up -d --no-deps $SVCS
     ;;
+  # ── Versi HA (deploy/ha/aws.sh) ──
+  ha-data)
+    ha="-f deploy/ha/compose.ha.yml -f deploy/ha/compose.data.yml"
+    # shellcheck disable=SC2086
+    dc $ha pull "mysql-$NODE" "redis-$NODE" "rabbit-$NODE"
+    # shellcheck disable=SC2086
+    dc $ha up -d --no-deps "mysql-$NODE" "rabbit-$NODE" "redis-$NODE" "sentinel-$NODE"
+    ;;
+  ha-app|ha-app1)
+    ha="-f deploy/sandbox/app.yml -f deploy/ha/compose.ha.yml -f deploy/ha/compose.app.yml"
+    SVCS="mysql-router redis-proxy gateway auth poem wordcloud search kbbi-linker nlp-worker autoheal nginx-exporter"
+    . <(grep -E '^HA_D[123]=' .env)
+    if [[ "$ROLE" == "ha-app1" ]]; then
+      SVCS="$SVCS prometheus grafana"
+      sed -e "s/__APP2__/${APP2_IP}/g" \
+          -e "s/__DATA__:15692/${HA_D1}:15692/g" -e "s/__DATA__:15693/${HA_D2}:15692/g" \
+          -e "s/__DATA__:15694/${HA_D3}:15692/g" \
+        deploy/sandbox/prometheus.yml.tpl > deploy/sandbox/prometheus.yml
+    fi
+    # shellcheck disable=SC2086
+    dc $ha build
+    for h in "$HA_D1" "$HA_D2" "$HA_D3"; do
+      tunggu_port "$h" 3306 1500; tunggu_port "$h" 5672 600; tunggu_port "$h" 6379 600
+    done
+    # Router baru bisa bootstrap sesudah klaster MySQL dibentuk (deploy.sh `tunggu`);
+    # sebelum itu ia dan layanan mengulang sendiri.
+    # shellcheck disable=SC2086
+    dc $ha up -d --no-deps $SVCS
+    ;;
   *)
     echo "ROLE tidak dikenal: $ROLE"; exit 1 ;;
 esac

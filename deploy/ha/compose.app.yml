@@ -1,0 +1,8 @@
+# Override untuk server APLIKASI di AWS versi HA: router MySQL dan proxy Redis di
+# tiap server aplikasi perlu mengenal nama node data (IP privat dari .env).
+services:
+  mysql-router:
+    extra_hosts:
+      - "mysql-1:${HA_D1:-127.0.0.1}"
+      - "mysql-2:${HA_D2:-127.0.0.1}"
+      - "mysql-3:${HA_D3:-127.0.0.1}"

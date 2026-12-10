@@ -263,11 +263,13 @@ cdn() {
   aws_ s3 sync "$ROOT/frontend" "s3://$bucket" --delete --only-show-errors
   web="$bucket.s3-website-$REGION.amazonaws.com"
   app1="$(dns_publik "$(baca app1)")"; app2="$(dns_publik "$(baca app2)")"
+  local modes="group split"
+  if [[ -n "$(baca alb_dns)" ]]; then app1="$(baca alb_dns)"; modes="alb"; fi
 
   [[ -n "$(baca cf_id)" ]] && { echo "CloudFront sudah ada: $(baca cf_dns)"; return; }
   langkah "CloudFront (origin group app-1 -> app-2)"
   local cfg id
-  for mode in group split; do
+  for mode in $modes; do
     cfg="$(python3 - "$web" "$app1" "$app2" "$mode" <<'PY'
 import json, sys, time
 web, app1, app2, mode = sys.argv[1:5]
@@ -294,7 +296,11 @@ def behavior(path, target, all_methods):
 origins = [origin("s3-frontend", web), origin("app-1", app1, 1, 3), origin("app-2", app2)]
 group = {"Id": "api-group", "FailoverCriteria": {"StatusCodes": {"Quantity": 4, "Items": [500, 502, 503, 504]}},
          "Members": {"Quantity": 2, "Items": [{"OriginId": "app-1"}, {"OriginId": "app-2"}]}}
-if mode == "group":
+if mode == "alb":
+    # app1 berisi DNS load balancer: semua /api/* (baca dan tulis) lewat satu origin.
+    origins = [origin("s3-frontend", web), origin("alb", app1)]
+    behaviors = [behavior("/api/*", "alb", True)]
+elif mode == "group":
     behaviors = [behavior("/api/*", "api-group", True)]
 else:
     # Bila CloudFront menolak origin group pada behavior yang mengizinkan POST:
@@ -309,7 +315,7 @@ print(json.dumps({
     "CallerReference": f"poetify-{time.time()}", "Comment": "Poetify sandbox", "Enabled": True,
     "DefaultRootObject": "index.html", "PriceClass": "PriceClass_100",
     "Origins": {"Quantity": len(origins), "Items": origins},
-    "OriginGroups": {"Quantity": 1, "Items": [group]},
+    "OriginGroups": {"Quantity": 0} if mode == "alb" else {"Quantity": 1, "Items": [group]},
     "DefaultCacheBehavior": default,
     "CacheBehaviors": {"Quantity": len(behaviors), "Items": behaviors},
 }))
@@ -323,7 +329,7 @@ PY
       break
     fi
     echo "mode $mode ditolak: $out"
-    [[ "$mode" == split ]] && return 1
+    [[ "$mode" == split || "$mode" == alb ]] && return 1
   done
   echo "Menunggu CloudFront Deployed (5-15 menit)..."
   aws cloudfront wait distribution-deployed --id "$(baca cf_id)"
@@ -478,6 +484,12 @@ hapus() {
   rm -rf "$STATE"
   echo "selesai"
 }
+
+# Versi tanpa titik kegagalan tunggal (5 server + ALB). Penanda $STATE/ha dibuat saat
+# `server`, jadi perintah berikutnya otomatis memakai versi yang sama.
+if [[ "${HA:-0}" == 1 || -f "$STATE/ha" ]]; then
+  . "$ROOT/deploy/ha/aws.sh"
+fi
 
 case "${1:-}" in
   buat)     sesi_baru; server; tunggu; kbbi; cdn; seed; uji; info ;;

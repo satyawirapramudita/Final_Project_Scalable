@@ -1,0 +1,52 @@
+# Override untuk tiga server DATA di AWS (t3.small), dipakai bersama
+# docker-compose.yml dan deploy/ha/compose.ha.yml. Server data-N hanya menjalankan:
+#   mysql-N  redis-N  sentinel-N  rabbit-N
+#
+# Antar server, node saling memanggil lewat NAMA yang sama dengan di laptop; nama itu
+# diarahkan ke IP privat lewat extra_hosts (HA_D1..HA_D3 di .env). Security Group
+# hanya membuka port ini untuk anggota grup.
+
+x-semua-data: &semua
+  - "mysql-1:${HA_D1:-127.0.0.1}"
+  - "mysql-2:${HA_D2:-127.0.0.1}"
+  - "mysql-3:${HA_D3:-127.0.0.1}"
+  - "rabbit-1:${HA_D1:-127.0.0.1}"
+  - "rabbit-2:${HA_D2:-127.0.0.1}"
+  - "rabbit-3:${HA_D3:-127.0.0.1}"
+
+x-mysql-aws: &mysql
+  extra_hosts: *semua
+  mem_limit: 900m
+  ports: ["3306:3306"]
+
+x-redis-aws: &redis
+  ports: ["6379:6379"]
+
+x-sentinel-aws: &sentinel
+  ports: ["26379:26379"]
+
+x-rabbit-aws: &rabbit
+  extra_hosts: *semua
+  mem_limit: 448m
+  # 4369 (epmd) dan 25672 dipakai node untuk membentuk klaster antar server.
+  ports: ["5672:5672", "4369:4369", "25672:25672", "15692:15692"]
+
+services:
+  mysql-1: *mysql
+  mysql-2: *mysql
+  mysql-3: *mysql
+  redis-1: *redis
+  redis-2: *redis
+  redis-3: *redis
+  sentinel-1: *sentinel
+  sentinel-2: *sentinel
+  sentinel-3: *sentinel
+  rabbit-1:
+    <<: *rabbit
+    volumes: ["./deploy/sandbox/30-rabbit-kecil.conf:/etc/rabbitmq/conf.d/30-rabbit-kecil.conf:ro,z"]
+  rabbit-2:
+    <<: *rabbit
+    volumes: ["./deploy/sandbox/30-rabbit-kecil.conf:/etc/rabbitmq/conf.d/30-rabbit-kecil.conf:ro,z"]
+  rabbit-3:
+    <<: *rabbit
+    volumes: ["./deploy/sandbox/30-rabbit-kecil.conf:/etc/rabbitmq/conf.d/30-rabbit-kecil.conf:ro,z"]
