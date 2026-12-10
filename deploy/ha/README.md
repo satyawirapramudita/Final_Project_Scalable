@@ -33,11 +33,22 @@ bash deploy/sandbox/deploy.sh hapus
 
 **Belum pernah dijalankan di AWS.**
 
+## Uji
+
+Skrip mengenali sendiri apakah yang dituju versi klaster atau versi 3 server.
+
+```bash
+bash loadtest/gagal.sh --aws      # matikan MySQL primary, Redis master, satu server data, app-1
+bash loadtest/lengkap.sh --aws    # stress test lengkap (SOAK=15m untuk soak pendek)
+bash loadtest/kelas.sh --aws      # stress test seperti demo kelas
+```
+
+`--aws` menjalankan k6 di server tambahan dalam AWS. Tanpa `--aws`, `gagal.sh` dan
+`lengkap.sh` menguji stack di laptop. Hasil disimpan di `loadtest/results/`.
+
 ## Yang masih tunggal
 
 - Prometheus dan Grafana (hanya di app-1); pengguna tidak terdampak bila mati.
 - Satu region AWS.
 - Bila **ketiga** node MySQL mati bersamaan, klaster dipulihkan manual:
   `bash deploy/ha/klaster.sh pulihkan` di data-1.
-- `loadtest/kelas.sh --aws` dan `loadtest/lengkap.sh --aws` masih menganggap ada satu server
-  data (`puisi-mysql`); perlu disesuaikan sebelum dipakai di versi HA.

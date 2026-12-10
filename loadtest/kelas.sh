@@ -16,9 +16,6 @@ export PYTHONIOENCODING=utf-8
 export PYTHONUTF8=1
 cd "$(dirname "$0")/.."
 
-DEPLOY="${DEPLOY:-bash deploy/sandbox/deploy.sh}"
-K6="${K6:-k6}"
-PY="${PY:-$(python3 -c "" >/dev/null 2>&1 && echo python3 || echo python)}"
 SCALE="${SCALE:-1}"
 AWS=0
 case "${1:-}" in
@@ -26,46 +23,26 @@ case "${1:-}" in
   "") ;;
   *) echo "pemakaian: bash loadtest/kelas.sh [--aws]"; exit 1 ;;
 esac
+K6_JAUH=$AWS
+. loadtest/umum.sh
 if (( ! AWS )); then
   command -v "$K6" >/dev/null || { echo "k6 tidak ditemukan. Pasang k6 atau set K6=/path/k6 (atau pakai --aws)"; exit 1; }
 fi
 
 OUT="loadtest/results/kelas-$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$OUT"
-langkah() { echo; echo "==== $(date +%H:%M:%S)  $* ===="; }
 jalan() { $DEPLOY jalankan "$1" "$2"; }
 skala() { "$PY" -c "print(max(1, round($1 * $SCALE)))" | tr -d '\r'; }
-C='cd /opt/poetify && docker compose -f docker-compose.yml -f deploy/sandbox/app.yml'
-SQL='R=$(grep ^MYSQL_ROOT_PASSWORD= /opt/poetify/.env | cut -d= -f2-); docker exec puisi-mysql mysql -uroot -p"$R" -hlocalhost -N -e'
-
-# Mencetak "total done outbox antrean dlq" untuk puisi yang dibuat uji beban.
-hitung() {
-  jalan data "$SQL \"SELECT COUNT(*), COALESCE(SUM(status='done'),0), (SELECT COUNT(*) FROM poem_db.outbox WHERE published_at IS NULL) FROM poem_db.puisi WHERE judul LIKE 'Stress AWS %'\" 2>/dev/null
-docker exec puisi-rabbit-1 rabbitmqctl -q list_queues name messages | awk '\$2 ~ /^[0-9]+\$/ { if (\$1 ~ /dlq\$/) d += \$2; else q += \$2 } END { print q+0, d+0 }'" \
-    | grep -oE '[0-9]+' | tr '\n' ' '
-}
 
 if (( AWS )); then $DEPLOY k6; fi
 langkah "Persiapan"
-IP="${APP1_IP:-}"
-[[ -n "$IP" || -n "${BASE_URL:-}" ]] || IP="$($DEPLOY info | awk '$1=="app-1" {print $4}')"
-BASE="${BASE_URL:-http://$IP}"
+siapkan_tujuan aws
 curl -fsS -m 20 "$BASE/health" >/dev/null || { echo "$BASE/health tidak menjawab"; exit 1; }
-if (( AWS )); then
-  # Server k6 memakai IP privat app-1 (jaringan internal AWS, satu security group).
-  TARGET="http://$($DEPLOY info | awk '$1=="app-1" {print $6}')"
-  echo "target: $TARGET (dari server k6 di AWS)"
-else
-  TARGET="$BASE"
-  echo "target: $BASE"
-fi
+echo "target: $TARGET (klaster: $HA, k6 di AWS: $K6_JAUH)"
 
-# 50 pengguna uji baru tiap kali dijalankan (agar daftar puisi mulai dari kosong): daftar puisi mengembalikan SEMUA puisi milik pengguna, jadi satu token
-# pemilik 1000 puisi contoh akan mendominasi hasil.
-AWAL=$(( 10000 + $(date +%s) % 800000 ))
-TOKENS="$(jalan app-1 "$C exec -T poem python -c \"from shared.security import create_token as t; print(','.join(t(user_id=i, username=f'beban{i}', nama='Beban', expires_minutes=120) for i in range($AWAL, $AWAL + 50)))\"" \
-  | grep -oE 'eyJ[A-Za-z0-9_.,-]+' | head -1)"
-[[ -n "$TOKENS" ]] || { echo "gagal membuat token"; exit 1; }
+# 50 pengguna uji baru tiap kali dijalankan (agar daftar puisi mulai dari kosong): daftar puisi
+# mengembalikan SEMUA puisi milik pengguna, jadi satu token pemilik 1000 puisi akan mendominasi.
+buat_token
 IDS="$(curl -fsS -m 30 -H "Authorization: Bearer ${TOKENS%%,*}" "$BASE/api/search?q=senja&limit=50" \
   | "$PY" -c 'import json,sys; print(",".join(str(i["id"]) for i in json.load(sys.stdin)["items"]))' | tr -d '\r')"
 [[ -n "$IDS" ]] || { echo "tidak ada puisi contoh; jalankan: $DEPLOY seed"; exit 1; }
@@ -74,27 +51,25 @@ pulihkan() {
   if [[ -n "${CUPLIK:-}" ]]; then kill "$CUPLIK" 2>/dev/null || true; fi
   if (( AWS )) && [[ -n "${RUN:-}" ]]; then jalan k6 "pkill -x k6 || true" >/dev/null 2>&1 || true; fi
   langkah "Memulihkan rate limit"
-  jalan app-1 "cd /opt/poetify; if [ -f .env.sebelum-stress ]; then mv .env.sebelum-stress .env; fi
-docker compose -f docker-compose.yml -f deploy/sandbox/app.yml up -d --no-deps --force-recreate gateway >/dev/null 2>&1 && echo dipulihkan" \
-    || echo "GAGAL memulihkan: periksa gateway di app-1"
+  if gateway; then echo dipulihkan; else echo "GAGAL memulihkan: periksa gateway di server aplikasi"; fi
 }
 CUPLIK=""
 trap pulihkan EXIT
 trap "exit 130" INT TERM
 
-echo "menaikkan rate limit gateway app-1 selama uji (dikembalikan di akhir)"
-jalan app-1 "cd /opt/poetify && cp -n .env .env.sebelum-stress; sed -i '/^API_RATE_LIMIT=/d;/^API_BURST=/d' .env && printf 'API_RATE_LIMIT=100000r/s\nAPI_BURST=100000\n' >> .env && docker compose -f docker-compose.yml -f deploy/sandbox/app.yml up -d --no-deps --force-recreate gateway >/dev/null 2>&1" >/dev/null
-for _ in $(seq 30); do curl -fsS -m 5 "$BASE/health" >/dev/null 2>&1 && break; sleep 2; done
+echo "menaikkan rate limit gateway selama uji (dikembalikan di akhir)"
+gateway 100000r/s 100000
+tunggu_sehat
 
 read -r SEBELUM _ <<< "$(hitung)"
 [[ -n "$SEBELUM" ]] || { echo "tidak bisa membaca database di server data"; exit 1; }
 
 langkah "Beban dimulai (±$(skala 360) detik)"
-# Cuplikan CPU kedua server di tengah ramp.
+# Cuplikan CPU server aplikasi dan data di tengah ramp.
 (
   sleep "$(skala 170)"
   { echo "== app-1"; jalan app-1 "docker stats --no-stream --format '{{.Name}} {{.CPUPerc}} {{.MemPerc}}'"
-    echo "== data"; jalan data "docker stats --no-stream --format '{{.Name}} {{.CPUPerc}} {{.MemPerc}}'"
+    echo "== $(server_data 1)"; jalan "$(server_data 1)" "docker stats --no-stream --format '{{.Name}} {{.CPUPerc}} {{.MemPerc}}'"
     # CPU penembak di atas ±70%: angka dibatasi alat beban, bukan server.
     if (( AWS )); then echo "== k6 (penembak)"; jalan k6 "top -bn1 | grep '^%Cpu'"; fi
   } > "$OUT/cpu-saat-ramp.txt" 2>&1 || true
@@ -138,16 +113,7 @@ fi
 wait "$CUPLIK"
 
 langkah "Menunggu antrean terkuras (maks 5 menit)"
-mulai=$(date +%s)
-while :; do
-  read -r TOTAL DONE OUTBOX ANTRE DLQ <<< "$(hitung)"
-  lama=$(( $(date +%s) - mulai ))
-  if [[ -z "$DLQ" ]]; then echo "gagal membaca database/antrean, coba lagi"; (( lama > 300 )) && break; sleep 5; continue; fi
-  echo "+${lama}s puisi uji $((TOTAL - SEBELUM)), belum done $((TOTAL - DONE)), outbox $OUTBOX, antrean $ANTRE, DLQ $DLQ"
-  if (( TOTAL == DONE && OUTBOX == 0 && ANTRE == 0 )); then break; fi
-  if (( lama > 300 )); then break; fi
-  sleep 5
-done
+tunggu_terkuras
 
 langkah "Hasil"
 {
@@ -158,13 +124,13 @@ langkah "Hasil"
     "$PY" loadtest/laporan_stress.py "$OUT/k6.csv"
   fi
   echo
-  echo "Integritas: $((TOTAL - SEBELUM)) puisi tersimpan, belum dianalisis $((TOTAL - DONE)), outbox tertunda $OUTBOX, pesan antrean $ANTRE, DLQ $DLQ."
-  echo "Antrean terkuras ±${lama} detik setelah beban berhenti."
+  echo "Integritas: $((TOTAL - SEBELUM)) puisi tersimpan, belum dianalisis $BELUM, outbox tertunda $OUTBOX, pesan antrean $ANTRE, DLQ $DLQ."
+  echo "Antrean terkuras ±${LAMA} detik setelah beban berhenti."
   if [[ -z "$DLQ" ]]; then
     echo "PERHATIAN: database/antrean tidak terbaca, integritas belum diperiksa."
   elif (( TOTAL == SEBELUM )); then
     echo "PERHATIAN: tidak ada puisi uji yang tersimpan."
-  elif (( TOTAL == DONE && OUTBOX == 0 && ANTRE == 0 && DLQ == 0 )); then
+  elif (( BELUM == 0 && OUTBOX == 0 && ANTRE == 0 && DLQ == 0 )); then
     echo "LULUS: tidak ada data yang tertinggal."
   else
     echo "PERHATIAN: ada yang tertinggal (lihat angka di atas)."
