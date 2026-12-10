@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import logging
+import uuid
 
 from prometheus_client import Counter
 
@@ -53,6 +54,26 @@ def _run(fn, default):
 _ERROR = object()
 
 
+# ── Cap versi ─────────────────────────────────────────────────
+# Cache-aside biasa punya celah: pembaca mengambil data LAMA dari database, lalu
+# penulis commit dan menghapus cache, baru kemudian pembaca menyimpan data lamanya.
+# Data usang itu bertahan sampai TTL habis (puisi tampak "pending" padahal sudah
+# "done", atau puisi yang baru dijadikan privat masih terbaca publik).
+# Karena itu setiap penghapusan mengganti cap versi kunci tersebut. Pembaca mengambil
+# cap SEBELUM membaca database dan menyimpannya bersama data; data dengan cap yang
+# sudah usang diabaikan.
+_CAP_TTL = 3600  # harus lebih panjang daripada TTL cache terlama
+
+
+def _kunci_cap(key: str) -> str:
+    return f"cap:{key}"
+
+
+def generation(key: str) -> str | None:
+    """Cap versi saat ini; ambil sebelum membaca database."""
+    return _run(lambda c: c.get(_kunci_cap(key)), None)
+
+
 def get(key: str):
     if _get_client() is not None and _breaker is not None and not _breaker.available:
         CACHE_RESULT.labels("bypass").inc()
@@ -61,21 +82,34 @@ def get(key: str):
     if raw is _ERROR:
         CACHE_RESULT.labels("error").inc()
         return None
-    CACHE_RESULT.labels("hit" if raw else "miss").inc()
-    try:
-        return json.loads(raw) if raw else None
-    except ValueError:
-        return None
+    value = None
+    if raw:
+        try:
+            entry = json.loads(raw)
+            if isinstance(entry, dict) and "v" in entry and entry.get("g") == generation(key):
+                value = entry["v"]
+        except ValueError:
+            pass
+    CACHE_RESULT.labels("miss" if value is None else "hit").inc()
+    return value
 
 
-def set(key: str, value, ttl: int) -> None:  # noqa: A001
-    payload = json.dumps(value, default=str)
+def set(key: str, value, ttl: int, gen: str | None) -> None:  # noqa: A001
+    payload = json.dumps({"g": gen, "v": value}, default=str)
     _run(lambda c: c.set(key, payload, ex=ttl), None)
 
 
 def delete(*keys: str) -> None:
-    if keys:
-        _run(lambda c: c.delete(*keys), None)
+    if not keys:
+        return
+
+    def _hapus(c):
+        # Cap diganti dulu, baru datanya dihapus.
+        for key in keys:
+            c.set(_kunci_cap(key), uuid.uuid4().hex, ex=_CAP_TTL)
+        c.delete(*keys)
+
+    _run(_hapus, None)
 
 
 def delete_pattern(pattern: str) -> None:

@@ -203,10 +203,11 @@ def _load_item(poem_id: int) -> tuple[dict, bool]:
     cached = cache.get(key)
     if cached is not None:
         return cached, True
+    cap = cache.generation(key)  # sebelum membaca database
     row = _get_row(poem_id)
     tags = _tags_for([poem_id]).get(poem_id, [])
     item = _serialize(row, tags)
-    cache.set(key, item, config.CACHE_TTL_DETAIL)
+    cache.set(key, item, config.CACHE_TTL_DETAIL, cap)
     return item, False
 
 
@@ -356,6 +357,7 @@ def list_poems(user: dict = Depends(current_user)) -> dict:
     if cached is not None:
         return {"ok": True, "puisi": cached, "cached": True}
 
+    cap = cache.generation(key)  # sebelum membaca database
     conn = db.connect()
     try:
         with conn.cursor() as cur:
@@ -368,7 +370,7 @@ def list_poems(user: dict = Depends(current_user)) -> dict:
 
     tags_map = _tags_for([row["id"] for row in rows])
     items = [_serialize(row, tags_map.get(row["id"], [])) for row in rows]
-    cache.set(key, items, config.CACHE_TTL_LIST)
+    cache.set(key, items, config.CACHE_TTL_LIST, cap)
     return {"ok": True, "puisi": items}
 
 
