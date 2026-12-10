@@ -14,6 +14,7 @@
 //   PROFILE=soak  VUS=50 SOAK_DURATION=30m
 //   PROFILE=mixed VUS=40 DURATION=5m IDS=12,13,14
 //   PROFILE=write VUS=20 DURATION=3m WRITE_RATIO=0.8
+//   PROFILE=gangguan VUS=40 DURATION=3m IDS=12,13  (campuran baca + 10% submit)
 //   PROFILE=kelas IDS=12,13,14   (6 menit: baseline, ramp, spike, pulih;
 //                                 jalankan lewat loadtest/kelas.sh)
 //
@@ -171,6 +172,14 @@ function optionsForProfile() {
         },
         thresholds: strictThresholds,
       };
+    case 'gangguan':
+      return {
+        ...base,
+        scenarios: {
+          gangguan: { executor: 'constant-vus', vus: VUS, duration: DURATION },
+        },
+        thresholds: strictThresholds,
+      };
     case 'write':
       return {
         ...base,
@@ -181,7 +190,7 @@ function optionsForProfile() {
       };
     default:
       throw new Error(
-        `PROFILE tidak dikenal: ${PROFILE}. Pilih kelas|smoke|ramp|spike|soak|mixed|write`,
+        `PROFILE tidak dikenal: ${PROFILE}. Pilih kelas|smoke|ramp|spike|soak|mixed|write|gangguan`,
       );
   }
 }
@@ -232,6 +241,7 @@ export default function (data) {
   const headers = { Authorization: `Bearer ${token}` };
 
   if (PROFILE === 'kelas') return kelas(headers);
+  if (PROFILE === 'gangguan') return bacaTulis(headers);
   if (PROFILE === 'write') return writeOrSearch(headers);
   if (PROFILE === 'mixed') return mixed(headers);
   return search(headers);
@@ -303,6 +313,12 @@ function kelas(headers) {
   if (roll < 0.8) return getWordcloud(headers);
   if (roll < 0.9) return getKbbi(headers);
   return submitPoem(headers);
+}
+
+// Beban saat gangguan: 90% baca campuran, 10% submit, agar jalur tulis ikut teruji.
+function bacaTulis(headers) {
+  if (Math.random() < 0.1) return submitPoem(headers);
+  return mixed(headers);
 }
 
 function writeOrSearch(headers) {

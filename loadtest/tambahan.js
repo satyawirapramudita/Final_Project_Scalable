@@ -51,6 +51,7 @@ function submit(token, isi) {
 
 function tungguSelesai(token, id) {
   const mulai = Date.now();
+  let terakhir = '';
   while (Date.now() - mulai < 30000) {
     const res = http.get(`${BASE_URL}/api/poems/${id}`, {
       headers: header(token),
@@ -60,9 +61,12 @@ function tungguSelesai(token, id) {
       sampaiSelesai.add(Date.now() - mulai);
       return;
     }
+    terakhir = res.status === 200 ? res.json('puisi.status') : `HTTP ${res.status}`;
     sleep(0.2);
   }
   tidakSelesai.add(1);
+  // Dicatat agar bisa ditelusuri di log layanan sesudah uji.
+  console.warn(`TIDAK_SELESAI id=${id} terakhir=${terakhir} mulai=${new Date(mulai).toISOString()}`);
 }
 
 const BARIS = 'senja turun di cakrawala, rindu berlayar bersama angin dan embun pagi\n';

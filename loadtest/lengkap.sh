@@ -105,7 +105,7 @@ gangguan() {
     di app "$C start poem" >/dev/null 2>&1
   ) > "$OUT/gangguan-jadwal.txt" 2>&1 &
   local pengganggu=$!
-  k6run gangguan loadtest/aws_stress.js -e PROFILE=mixed -e VUS=40 -e DURATION=3m
+  k6run gangguan loadtest/aws_stress.js -e PROFILE=gangguan -e VUS=40 -e DURATION=3m
   wait "$pengganggu" || true
   cat "$OUT/gangguan-jadwal.txt"
 }
