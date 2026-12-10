@@ -7,14 +7,12 @@ from __future__ import annotations
 
 import re
 import subprocess
-import threading
 import time
 from datetime import datetime, timezone
 
-import httpx
 import pytest
 
-from sistem import compose, docker, kata_unik, kontainer, log_gateway, tunggu, tunggu_sehat
+from sistem import Lalu, compose, kata_unik, kontainer, log_gateway, tunggu, tunggu_sehat
 
 
 def _sekarang() -> str:
@@ -94,41 +92,9 @@ def test_micro_cache_gateway_menjawab_request_ulang(penulis, puisi_siap):
     assert hasil.count("HIT") >= 8, hasil
 
 
-class _Lalu:
-    """Lalu lintas baca terus-menerus di thread latar; mencatat setiap kegagalan."""
-
-    def __init__(self, penulis, poem_id: int, thread: int = 4):
-        self.total = 0
-        self.gagal: list[str] = []
-        self._henti = threading.Event()
-        self._threads = [threading.Thread(target=self._jalan, args=(penulis, poem_id)) for _ in range(thread)]
-
-    def _jalan(self, penulis, poem_id):
-        with httpx.Client(base_url=str(penulis.client.base_url), timeout=15) as c:
-            while not self._henti.is_set():
-                try:
-                    kode = c.get(f"/api/poems/{poem_id}", headers=penulis.header).status_code
-                    if kode != 200:
-                        self.gagal.append(str(kode))
-                except httpx.HTTPError as exc:
-                    self.gagal.append(type(exc).__name__)
-                self.total += 1
-                time.sleep(0.05)
-
-    def __enter__(self):
-        for t in self._threads:
-            t.start()
-        return self
-
-    def __exit__(self, *args):
-        self._henti.set()
-        for t in self._threads:
-            t.join()
-
-
 def test_tambah_replika_tanpa_mengganggu_pengguna(penulis, puisi_siap):
     try:
-        with _Lalu(penulis, puisi_siap) as lalu:
+        with Lalu(penulis, puisi_siap) as lalu:
             compose("up", "-d", "--no-deps", "--no-recreate", "--scale", "poem=3", "poem")
             tunggu_sehat(*kontainer("poem"))
             time.sleep(12)  # gateway me-resolve ulang DNS tiap 10 detik

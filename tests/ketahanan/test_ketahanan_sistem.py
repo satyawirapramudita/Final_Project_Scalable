@@ -19,8 +19,8 @@ from sistem import (
     tunggu,
     tunggu_sehat,
     LIMIT_UJI,
+    Lalu,
 )
-from test_3_skalabilitas import _Lalu
 
 RABBIT = ["puisi-rabbit-1", "puisi-rabbit-2", "puisi-rabbit-3"]
 
@@ -97,7 +97,7 @@ def test_satu_replika_poem_dibunuh_saat_ada_lalu_lintas(penulis):
     poem_id = penulis.kirim()
     korban = kontainer("poem")[0]
     try:
-        with _Lalu(penulis, poem_id) as lalu:
+        with Lalu(penulis, poem_id) as lalu:
             time.sleep(3)
             docker("kill", korban)
             time.sleep(20)

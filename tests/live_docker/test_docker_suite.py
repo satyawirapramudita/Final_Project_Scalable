@@ -12,6 +12,9 @@ import pytest
 
 BASE_URL = "http://localhost:8080"
 
+# Butuh stack berjalan; rate limit gateway dinaikkan otomatis (tests/conftest.py).
+pytestmark = pytest.mark.usefixtures("stack_siap")
+
 
 def _percentile(latencies_ms: list[float], pct: float) -> float:
     ordered = sorted(latencies_ms)
